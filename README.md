@@ -318,31 +318,7 @@ alembic upgrade head
 
 ---
 
-# 🖼 Screenshots
 
-## Landing Page
-
-_Add screenshot here_
-
----
-
-## Dashboard
-
-_Add screenshot here_
-
----
-
-## Pipeline Builder
-
-_Add screenshot here_
-
----
-
-## Execution Logs
-
-_Add screenshot here_
-
----
 
 # 🔮 Roadmap
 
@@ -427,6 +403,3 @@ It helps the project reach more developers and encourages future improvements.
 
 AI & Data Science Undergraduate | Full-Stack Developer | Machine Learning Enthusiast
 
-GitHub: https://github.com/yourusername
-
-LinkedIn: https://linkedin.com/in/yourprofile
