@@ -1,432 +1,123 @@
-# 🚀 FlowBench – Visual Data Pipeline Builder
+# Flowbench — Data Pipeline Visual Builder
 
-> A modern full-stack visual ETL platform that enables users to build, execute, and monitor data pipelines through an intuitive drag-and-drop interface.
+A drag-and-drop workflow builder for automating ETL and data processing
+tasks. Frontend is Next.js + React Flow; backend is FastAPI + PostgreSQL
+with a small pandas-based execution engine.
 
-Inspired by **n8n**, **Apache Airflow**, and **Node-RED**, FlowBench combines a visual workflow builder with a real backend execution engine capable of processing data from multiple sources.
-
----
-
-## 🌐 Live Demo
-
-### 🚀 Frontend
-**https://data-pipeline-visual-builder.netlify.app/**
-
-### 📚 Backend API (Swagger)
-**http://localhost:8000/docs**
-
----
-
-![Next.js](https://img.shields.io/badge/Next.js-15-black?logo=nextdotjs)
-![React](https://img.shields.io/badge/React-19-61DAFB?logo=react)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791?logo=postgresql)
-![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript)
-![TailwindCSS](https://img.shields.io/badge/TailwindCSS-4-38B2AC?logo=tailwindcss)
-![MIT License](https://img.shields.io/badge/License-MIT-green)
-
----
-
-# 📖 Overview
-
-FlowBench is a full-stack visual ETL and workflow automation platform that allows users to create, execute, and monitor data pipelines without writing complex backend scripts.
-
-Using an interactive drag-and-drop interface, users can build workflows that extract, transform, and load (ETL) data from multiple sources such as CSV files, REST APIs, and SQL databases.
-
-Unlike static workflow demos, every pipeline is executed through a real backend execution engine that performs actual data processing and returns live execution results.
-
----
-
-# ✨ Features
-
-## 🎨 Visual Workflow Builder
-
-- Drag & Drop pipeline editor
-- Interactive node-based workflow creation
-- Connect and disconnect nodes visually
-- Edit node configurations
-- Save and reopen workflows
-- Responsive UI
-- Dark mode interface
-
----
-
-## ⚙️ Real Backend Execution
-
-Every workflow is executed by the backend.
-
-### 📥 Extract
-
-Supports data collection from:
-
-- CSV Files
-- Remote CSV URLs
-- REST APIs
-- PostgreSQL Databases
-- Demo Data Generator
-
----
-
-### 🔄 Transform
-
-Perform common ETL operations:
-
-- Filter Rows
-- Rename Columns
-- Map Fields
-- Aggregate Data
-- Join Multiple Datasets
-- Chain Transformations
-
----
-
-### 📤 Load
-
-Export processed data to:
-
-- PostgreSQL
-- CSV Files
-- Webhooks (HTTP POST)
-
----
-
-# 📊 Live Execution
-
-When the user clicks **Run Pipeline**, FlowBench:
-
-- Validates the workflow
-- Executes every node
-- Transfers data between nodes
-- Returns execution results
-- Displays processed row counts
-- Shows detailed execution logs
-- Stores execution history
-
----
-
-# 💾 Database Support
-
-FlowBench stores:
-
-- Users
-- Projects
-- Pipelines
-- Workflow Nodes
-- Node Connections
-- Execution Logs
-- Run History
-
-Everything is persisted inside PostgreSQL.
-
----
-
-# 🔌 REST API
-
-The backend exposes a complete REST API.
-
-Available endpoints include:
-
-- Create Pipeline
-- Update Pipeline
-- Delete Pipeline
-- Execute Pipeline
-- List Pipelines
-- Execution History
-- Logs
-
-Interactive API documentation is available via Swagger.
+## What's included
 
 ```
-http://localhost:8000/docs
+project/
+  frontend/                 Next.js 14 + React Flow canvas
+    app/                    App router pages, layout, global styles
+    components/
+      Sidebar.tsx            draggable node palette (Extract/Transform/Load)
+      WorkflowCanvas.tsx      the React Flow canvas: drag-drop, connect, run
+      PipelineNode.tsx        custom node renderer
+      NodePanel.tsx           right-hand config editor for the selected node
+    lib/api.ts               typed API client
+  backend/
+    app/
+      main.py                 FastAPI routes (CRUD + execute)
+      models.py                SQLAlchemy tables: workflows, nodes, edges, runs
+      schemas.py                Pydantic request/response models
+      crud.py                    DB helper functions
+      engine/
+        executor.py             topological sort + graph runner
+        nodes.py                 the actual step implementations (pandas)
+    requirements.txt
+    Dockerfile
+  docker-compose.yml        Postgres + backend + frontend, one command
 ```
 
----
+## How the workflow works
 
-# 🏗 Architecture
+1. **Design** — drag a step from the left palette (Extract / Transform /
+   Load) onto the canvas. Drag from a node's right-hand dot to another
+   node's left-hand dot to connect them. Click a node to edit its
+   settings (source, filter expression, destination, etc.) in the right
+   panel.
+2. **Save** — clicking **Run pipeline** first saves the current canvas
+   as a `Workflow` (nodes + edges + per-node config) via `POST/PUT
+   /api/workflows`.
+3. **Execute** — the backend topologically sorts the graph
+   (`engine/executor.py`), then walks it in order. Each node type maps
+   to a runner in `engine/nodes.py`:
+   - **Extract** runners read a CSV/URL, hit a REST API, or query a
+     database into a pandas DataFrame. If no real source is configured
+     yet, a demo dataset is generated so the pipeline is runnable
+     immediately.
+   - **Transform** runners filter, rename/map fields, aggregate, or
+     join upstream DataFrames.
+   - **Load** runners write the final DataFrame to a database table, a
+     CSV file, or POST it to a webhook.
+4. **Observe** — the API returns a run log (one entry per node, with
+   row counts and status). The canvas replays this against each node
+   (row-count badge, green/red state) and the log drawer at the bottom
+   shows the full trace.
 
-```text
-                Next.js Frontend
-                       │
-                       ▼
-          React Flow Visual Builder
-                       │
-                       ▼
-              FastAPI Backend
-                       │
-                       ▼
-         Pipeline Execution Engine
-                       │
-                       ▼
-     Extract → Transform → Load (ETL)
-                       │
-      ┌────────────────┴──────────────┐
-      ▼                               ▼
- PostgreSQL                   CSV / Webhooks
-                       │
-                       ▼
-              Execution Logs & History
-```
+Because every runner is just a function registered in a small dict
+(`EXTRACT_RUNNERS`, `TRANSFORM_RUNNERS`, `LOAD_RUNNERS`), adding a new
+step type is a matter of writing one function and adding it to the
+palette — the scheduler and API don't change.
 
----
+## Running it locally
 
-# 🛠 Tech Stack
-
-## Frontend
-
-- Next.js 15
-- React
-- TypeScript
-- Tailwind CSS
-- React Flow
-- Zustand
-- Framer Motion
-- React Query
-- shadcn/ui
-
-## Backend
-
-- FastAPI
-- SQLAlchemy
-- Pandas
-- Pydantic
-- Uvicorn
-
-## Database
-
-- PostgreSQL
-
-## DevOps
-
-- Docker
-- Docker Compose
-
----
-
-# 📂 Project Structure
-
-```
-flowbench/
-
-├── frontend/
-│
-│   ├── app/
-│   ├── components/
-│   ├── hooks/
-│   ├── store/
-│   ├── lib/
-│   ├── public/
-│   └── styles/
-│
-├── backend/
-│
-│   ├── app/
-│   ├── executor/
-│   ├── models/
-│   ├── routers/
-│   ├── services/
-│   ├── schemas/
-│   └── database.py
-│
-├── docker-compose.yml
-├── README.md
-└── .env.example
-```
-
----
-
-# 🚀 Getting Started
-
-## Clone Repository
+### Option A — Docker Compose (recommended)
 
 ```bash
-git clone https://github.com/yourusername/flowbench.git
-
-cd flowbench
+docker compose up --build
 ```
 
----
+- Frontend: http://localhost:3000
+- Backend docs (Swagger): http://localhost:8000/docs
+- Postgres: localhost:5432 (user/pass/db: `pipeline` / `pipeline` / `pipeline_builder`)
 
-## Frontend
+### Option B — run each service manually
 
-```bash
-cd frontend
-
-npm install
-
-npm run dev
-```
-
-Frontend will be available at
-
-```
-http://localhost:3000
-```
-
----
-
-## Backend
+**Backend**
 
 ```bash
 cd backend
-
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-
+# start a local Postgres, or point DATABASE_URL at any Postgres instance
+cp .env.example .env
 uvicorn app.main:app --reload
 ```
 
-Backend runs at
-
-```
-http://localhost:8000
-```
-
----
-
-## Configure Database
-
-Create a PostgreSQL database and update your `.env` file.
-
-```env
-DATABASE_URL=postgresql://username:password@localhost:5432/flowbench
-```
-
-Run migrations.
+**Frontend**
 
 ```bash
-alembic upgrade head
+cd frontend
+npm install
+cp .env.local.example .env.local
+npm run dev
 ```
 
----
+Then open http://localhost:3000.
 
-# 📈 Current Capabilities
+## API reference (once the backend is running, see /docs for the full
+interactive spec)
 
-- ✅ Visual Drag & Drop Builder
-- ✅ Interactive React Flow Canvas
-- ✅ CSV Import
-- ✅ REST API Integration
-- ✅ Database Queries
-- ✅ Filter Rows
-- ✅ Aggregate Data
-- ✅ Join Data
-- ✅ Export CSV
-- ✅ Export Database
-- ✅ Webhook Support
-- ✅ PostgreSQL Storage
-- ✅ Pipeline Persistence
-- ✅ Execution Logs
-- ✅ Execution History
-- ✅ Swagger Documentation
+| Method | Path                              | Purpose                          |
+|--------|------------------------------------|-----------------------------------|
+| GET    | `/api/workflows`                   | list saved workflows             |
+| POST   | `/api/workflows`                   | create a workflow                |
+| GET    | `/api/workflows/{id}`              | fetch one workflow (nodes+edges) |
+| PUT    | `/api/workflows/{id}`              | replace a workflow's graph       |
+| DELETE | `/api/workflows/{id}`              | delete a workflow                |
+| POST   | `/api/workflows/{id}/execute`      | run it, returns a log            |
 
----
+## Extending it
 
-# 🖼 Screenshots
-
-## Landing Page
-
-_Add screenshot here_
-
----
-
-## Dashboard
-
-_Add screenshot here_
-
----
-
-## Pipeline Builder
-
-_Add screenshot here_
-
----
-
-## Execution Logs
-
-_Add screenshot here_
-
----
-
-# 🔮 Roadmap
-
-- Authentication (JWT)
-- OAuth Login
-- Google Sheets Integration
-- Gmail Integration
-- Slack Integration
-- Notion Integration
-- Scheduling (Cron Jobs)
-- Conditional Nodes
-- Parallel Execution
-- Retry Mechanism
-- AI Pipeline Generator
-- AI Assistant
-- Team Workspaces
-- Role-Based Access Control
-- Cloud Deployment
-- Marketplace for Custom Nodes
-
----
-
-# 🎯 Inspiration
-
-FlowBench is inspired by industry-leading workflow automation platforms including:
-
-- n8n
-- Apache Airflow
-- Node-RED
-- KNIME
-- Microsoft Power Automate
-
-While FlowBench currently focuses on visual ETL pipelines and backend execution, it is designed with extensibility in mind for future integrations and enterprise workflow automation.
-
----
-
-# 🤝 Contributing
-
-Contributions are welcome!
-
-1. Fork this repository
-
-2. Create a new feature branch
-
-```bash
-git checkout -b feature/amazing-feature
-```
-
-3. Commit your changes
-
-```bash
-git commit -m "Add amazing feature"
-```
-
-4. Push the branch
-
-```bash
-git push origin feature/amazing-feature
-```
-
-5. Open a Pull Request
-
----
-
-# 📄 License
-
-This project is licensed under the MIT License.
-
----
-
-# ⭐ Show Your Support
-
-If you found this project useful, please consider giving it a **⭐ Star** on GitHub.
-
-It helps the project reach more developers and encourages future improvements.
-
----
-
-## 👨‍💻 Author
-
-**Parika Chaudhary**
-
-AI & Data Science Undergraduate | Full-Stack Developer | Machine Learning Enthusiast
-
-GitHub: https://github.com/yourusername
-
-LinkedIn: https://linkedin.com/in/yourprofile
+- **New step type**: add a runner function in `backend/app/engine/nodes.py`,
+  register it in the relevant `*_RUNNERS` dict, and add a palette entry
+  in `frontend/components/Sidebar.tsx` with matching fields in
+  `NodePanel.tsx`.
+- **Scheduling / triggers**: the `WorkflowRun` table already tracks
+  status and timestamps — a cron trigger or Celery worker could call
+  `run_workflow()` on a schedule without touching the API surface.
+- **Auth**: routes are unauthenticated in this scaffold; put them
+  behind your usual FastAPI dependency (JWT, session, etc.) before
+  deploying.

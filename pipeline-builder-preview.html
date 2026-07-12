@@ -1,0 +1,561 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Flowbench — Data Pipeline Builder</title>
+<style>
+  :root{
+    --bg:#0B0D10;
+    --panel:#12151A;
+    --panel-2:#171B21;
+    --line:#242A32;
+    --line-soft:#1B2028;
+    --text:#E7EAEE;
+    --text-dim:#8A93A2;
+    --text-faint:#545D6B;
+    --amber:#F0A93A;
+    --cyan:#3FD5C8;
+    --violet:#9C8CF0;
+    --red:#E5695C;
+    --mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);overflow:hidden;}
+  #app{display:flex;flex-direction:column;height:100vh;}
+
+  /* Top bar */
+  #topbar{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:10px 16px;border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,#0E1013,#0B0D10);
+    flex-shrink:0;
+  }
+  .brand{display:flex;align-items:center;gap:10px;}
+  .brand-mark{
+    width:26px;height:26px;border-radius:6px;
+    background:linear-gradient(135deg,var(--amber),var(--cyan));
+    display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-weight:700;font-size:13px;color:#0B0D10;
+  }
+  .brand-name{font-weight:600;font-size:14px;letter-spacing:0.2px;}
+  .brand-sub{font-family:var(--mono);font-size:10.5px;color:var(--text-faint);margin-left:4px;}
+  #topbar-actions{display:flex;gap:8px;align-items:center;}
+  button.btn{
+    font-family:var(--sans);font-size:12.5px;font-weight:600;
+    border:1px solid var(--line);background:var(--panel-2);color:var(--text-dim);
+    padding:7px 12px;border-radius:7px;cursor:pointer;transition:all .12s ease;
+    display:flex;align-items:center;gap:6px;
+  }
+  button.btn:hover{border-color:#3a4250;color:var(--text);}
+  button.btn.primary{
+    background:linear-gradient(135deg,var(--amber),#e0932c);color:#1a1002;border:none;
+  }
+  button.btn.primary:hover{filter:brightness(1.08);}
+  button.btn.primary:disabled{opacity:.4;cursor:not-allowed;filter:none;}
+  button.btn:active{transform:translateY(1px);}
+
+  /* Body layout */
+  #body{flex:1;display:flex;min-height:0;}
+
+  /* Sidebar */
+  #sidebar{
+    width:216px;flex-shrink:0;border-right:1px solid var(--line);
+    background:var(--panel);padding:14px 12px;overflow-y:auto;
+  }
+  .side-label{font-family:var(--mono);font-size:10px;letter-spacing:1.2px;color:var(--text-faint);text-transform:uppercase;margin:14px 4px 8px;}
+  .side-label:first-child{margin-top:2px;}
+  .palette-item{
+    display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:8px;
+    background:var(--panel-2);border:1px solid var(--line-soft);margin-bottom:6px;cursor:grab;
+    font-size:12.5px;transition:all .12s;
+  }
+  .palette-item:hover{border-color:#3a4250;transform:translateX(2px);}
+  .palette-item:active{cursor:grabbing;}
+  .p-icon{width:22px;height:22px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0;}
+  .p-icon.extract{background:rgba(63,213,200,.15);color:var(--cyan);}
+  .p-icon.transform{background:rgba(240,169,58,.15);color:var(--amber);}
+  .p-icon.load{background:rgba(156,140,240,.15);color:var(--violet);}
+
+  #hint{
+    margin-top:16px;padding:10px;border-radius:8px;background:var(--panel-2);
+    border:1px dashed var(--line);font-size:11.3px;color:var(--text-dim);line-height:1.5;
+  }
+  #hint b{color:var(--text);}
+
+  /* Canvas */
+  #canvas-wrap{flex:1;position:relative;overflow:hidden;background:
+    radial-gradient(circle at 1px 1px, #1a1f27 1px, transparent 0) 0 0/22px 22px, var(--bg);
+  }
+  #canvas{position:absolute;inset:0;}
+  svg#edges{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
+  .node{
+    position:absolute;width:190px;background:var(--panel);border:1px solid var(--line);
+    border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.35);user-select:none;
+    font-size:12px;
+  }
+  .node.selected{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber), 0 4px 18px rgba(0,0,0,.4);}
+  .node.running{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan), 0 0 20px rgba(63,213,200,.25);}
+  .node-head{
+    display:flex;align-items:center;gap:7px;padding:9px 10px;border-bottom:1px solid var(--line-soft);
+    cursor:grab;border-radius:10px 10px 0 0;
+  }
+  .node-head:active{cursor:grabbing;}
+  .node-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
+  .node-dot.extract{background:var(--cyan);}
+  .node-dot.transform{background:var(--amber);}
+  .node-dot.load{background:var(--violet);}
+  .node-title{font-weight:600;font-size:12px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .node-kind{font-family:var(--mono);font-size:9px;color:var(--text-faint);text-transform:uppercase;}
+  .node-body{padding:9px 10px;color:var(--text-dim);font-size:11px;line-height:1.5;}
+  .node-body .cfg{font-family:var(--mono);font-size:10.5px;color:var(--text-dim);}
+  .node-stat{margin-top:6px;font-family:var(--mono);font-size:10px;color:var(--text-faint);display:flex;justify-content:space-between;}
+  .node-stat b{color:var(--cyan);font-weight:600;}
+  .handle{
+    position:absolute;width:11px;height:11px;border-radius:50%;background:var(--panel-2);
+    border:2px solid var(--text-faint);top:50%;transform:translateY(-50%);cursor:crosshair;z-index:5;
+  }
+  .handle:hover{border-color:var(--amber);background:var(--amber);}
+  .handle.in{left:-6px;}
+  .handle.out{right:-6px;}
+  .del-node{
+    position:absolute;top:-8px;right:-8px;width:18px;height:18px;border-radius:50%;
+    background:var(--panel-2);border:1px solid var(--line);color:var(--text-faint);
+    font-size:11px;display:none;align-items:center;justify-content:center;cursor:pointer;z-index:6;
+  }
+  .node:hover .del-node{display:flex;}
+  .del-node:hover{color:var(--red);border-color:var(--red);}
+
+  /* Config panel */
+  #config{
+    width:260px;flex-shrink:0;border-left:1px solid var(--line);background:var(--panel);
+    padding:16px;overflow-y:auto;
+  }
+  #config h3{margin:0 0 3px;font-size:13px;}
+  #config .sub{font-family:var(--mono);font-size:10.5px;color:var(--text-faint);margin-bottom:16px;}
+  .field{margin-bottom:14px;}
+  .field label{display:block;font-size:11px;color:var(--text-dim);margin-bottom:5px;font-weight:600;}
+  .field input, .field select{
+    width:100%;background:var(--panel-2);border:1px solid var(--line);color:var(--text);
+    padding:7px 9px;border-radius:6px;font-size:12px;font-family:var(--sans);
+  }
+  .field input:focus, .field select:focus{outline:none;border-color:var(--amber);}
+  #config-empty{color:var(--text-faint);font-size:12px;line-height:1.6;margin-top:40px;text-align:center;}
+
+  /* Run log */
+  #log-drawer{
+    position:absolute;bottom:0;left:0;right:0;background:var(--panel);border-top:1px solid var(--line);
+    max-height:0;overflow:hidden;transition:max-height .25s ease;z-index:20;
+  }
+  #log-drawer.open{max-height:200px;}
+  #log-head{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line-soft);}
+  #log-head span{font-family:var(--mono);font-size:11px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px;}
+  #log-body{padding:10px 14px;font-family:var(--mono);font-size:11.5px;line-height:1.9;overflow-y:auto;max-height:158px;}
+  .log-line{color:var(--text-dim);}
+  .log-line .t{color:var(--text-faint);margin-right:8px;}
+  .log-line.ok .msg{color:var(--cyan);}
+  .log-line.warn .msg{color:var(--amber);}
+
+  ::-webkit-scrollbar{width:8px;height:8px;}
+  ::-webkit-scrollbar-thumb{background:#262b33;border-radius:4px;}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="topbar">
+    <div class="brand">
+      <div class="brand-mark">FB</div>
+      <div class="brand-name">Flowbench</div>
+      <div class="brand-sub">/ data-pipeline-visual-builder</div>
+    </div>
+    <div id="topbar-actions">
+      <button class="btn" id="btn-clear">Clear canvas</button>
+      <button class="btn" id="btn-export">Export JSON</button>
+      <button class="btn primary" id="btn-run">▶ Run pipeline</button>
+    </div>
+  </div>
+  <div id="body">
+    <div id="sidebar">
+      <div class="side-label">Extract</div>
+      <div class="palette-item" draggable="true" data-type="extract" data-name="CSV File">
+        <div class="p-icon extract">▤</div>CSV File
+      </div>
+      <div class="palette-item" draggable="true" data-type="extract" data-name="REST API">
+        <div class="p-icon extract">◍</div>REST API
+      </div>
+      <div class="palette-item" draggable="true" data-type="extract" data-name="Database">
+        <div class="p-icon extract">▥</div>Database
+      </div>
+
+      <div class="side-label">Transform</div>
+      <div class="palette-item" draggable="true" data-type="transform" data-name="Filter Rows">
+        <div class="p-icon transform">▽</div>Filter Rows
+      </div>
+      <div class="palette-item" draggable="true" data-type="transform" data-name="Map Fields">
+        <div class="p-icon transform">↦</div>Map Fields
+      </div>
+      <div class="palette-item" draggable="true" data-type="transform" data-name="Aggregate">
+        <div class="p-icon transform">Σ</div>Aggregate
+      </div>
+      <div class="palette-item" draggable="true" data-type="transform" data-name="Join">
+        <div class="p-icon transform">⋈</div>Join
+      </div>
+
+      <div class="side-label">Load</div>
+      <div class="palette-item" draggable="true" data-type="load" data-name="Database">
+        <div class="p-icon load">▥</div>Database
+      </div>
+      <div class="palette-item" draggable="true" data-type="load" data-name="File Export">
+        <div class="p-icon load">⇩</div>File Export
+      </div>
+      <div class="palette-item" draggable="true" data-type="load" data-name="Webhook">
+        <div class="p-icon load">⇢</div>Webhook
+      </div>
+
+      <div id="hint"><b>How it works:</b> drag a step onto the canvas, drag from the dot on the right edge of one node to the dot on the left edge of another to connect them, then hit <b>Run pipeline</b>.</div>
+    </div>
+
+    <div id="canvas-wrap">
+      <div id="canvas">
+        <svg id="edges"></svg>
+      </div>
+      <div id="log-drawer">
+        <div id="log-head"><span>Run log</span><button class="btn" id="btn-log-close" style="padding:3px 8px;">✕</button></div>
+        <div id="log-body"></div>
+      </div>
+    </div>
+
+    <div id="config">
+      <div id="config-empty">Select a node to edit its settings, or drag a new step in from the left.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const canvas = document.getElementById('canvas');
+  const canvasWrap = document.getElementById('canvas-wrap');
+  const edgesSvg = document.getElementById('edges');
+  const configPanel = document.getElementById('config');
+  const logDrawer = document.getElementById('log-drawer');
+  const logBody = document.getElementById('log-body');
+
+  let nodes = [];   // {id,type,name,x,y,cfg:{},rows:null}
+  let edges = [];   // {id, from, to}
+  let nodeSeq = 1, edgeSeq = 1;
+  let selectedNodeId = null;
+  let pendingConnection = null; // {fromId, x, y}
+  let dragNode = null; // {id, offsetX, offsetY}
+
+  const CFG_FIELDS = {
+    extract: [
+      {key:'source', label:'Source name', type:'text', default:'orders.csv'},
+      {key:'batchSize', label:'Batch size', type:'number', default:1000},
+    ],
+    transform: [
+      {key:'expression', label:'Rule / expression', type:'text', default:'value != null'},
+      {key:'mode', label:'Mode', type:'select', options:['strict','lenient'], default:'lenient'},
+    ],
+    load: [
+      {key:'target', label:'Destination', type:'text', default:'warehouse.public.fact_table'},
+      {key:'writeMode', label:'Write mode', type:'select', options:['append','overwrite','upsert'], default:'append'},
+    ],
+  };
+
+  function uid(prefix){ return prefix + (prefix==='node'? nodeSeq++ : edgeSeq++); }
+
+  function addNode(type, name, x, y){
+    const cfg = {};
+    CFG_FIELDS[type].forEach(f => cfg[f.key] = f.default);
+    const node = {id: uid('node'), type, name, x, y, cfg, rows: null, status:'idle'};
+    nodes.push(node);
+    renderNode(node);
+    return node;
+  }
+
+  function renderNode(node){
+    let el = document.getElementById(node.id);
+    if(!el){
+      el = document.createElement('div');
+      el.className = 'node';
+      el.id = node.id;
+      canvas.appendChild(el);
+      el.addEventListener('mousedown', (e)=> onNodeMouseDown(e, node));
+      el.addEventListener('click', (e)=>{ e.stopPropagation(); selectNode(node.id); });
+    }
+    el.style.left = node.x+'px';
+    el.style.top = node.y+'px';
+    el.classList.toggle('selected', node.id===selectedNodeId);
+    el.classList.toggle('running', node.status==='running');
+
+    const cfgFields = CFG_FIELDS[node.type];
+    const cfgSummary = cfgFields.map(f=>`${f.key}: ${node.cfg[f.key]}`).slice(0,1).join(' · ');
+    const statLine = node.rows!=null
+      ? `<div class="node-stat"><span>rows</span><b>${node.rows.toLocaleString()}</b></div>` : '';
+
+    el.innerHTML = `
+      <div class="del-node" title="Delete step">✕</div>
+      <div class="handle in"></div>
+      <div class="handle out"></div>
+      <div class="node-head">
+        <div class="node-dot ${node.type}"></div>
+        <div class="node-title">${node.name}</div>
+      </div>
+      <div class="node-body">
+        <div class="node-kind">${node.type}</div>
+        <div class="cfg" style="margin-top:4px;">${cfgSummary}</div>
+        ${statLine}
+      </div>
+    `;
+    el.querySelector('.del-node').addEventListener('click', (e)=>{ e.stopPropagation(); deleteNode(node.id); });
+    el.querySelector('.handle.out').addEventListener('mousedown', (e)=>{ e.stopPropagation(); startConnection(node.id, e); });
+    el.querySelector('.handle.in').addEventListener('mouseup', (e)=>{ e.stopPropagation(); finishConnection(node.id); });
+  }
+
+  function deleteNode(id){
+    nodes = nodes.filter(n=>n.id!==id);
+    edges = edges.filter(e=>e.from!==id && e.to!==id);
+    const el = document.getElementById(id);
+    if(el) el.remove();
+    if(selectedNodeId===id){ selectedNodeId=null; renderConfig(); }
+    renderEdges();
+  }
+
+  function selectNode(id){
+    selectedNodeId = id;
+    nodes.forEach(n=>renderNode(n));
+    renderConfig();
+  }
+
+  canvasWrap.addEventListener('click', ()=>{ selectedNodeId=null; nodes.forEach(n=>renderNode(n)); renderConfig(); });
+
+  function renderConfig(){
+    const node = nodes.find(n=>n.id===selectedNodeId);
+    if(!node){ configPanel.innerHTML = '<div id="config-empty">Select a node to edit its settings, or drag a new step in from the left.</div>'; return; }
+    const fields = CFG_FIELDS[node.type];
+    configPanel.innerHTML = `
+      <h3>${node.name}</h3>
+      <div class="sub">${node.type} step · ${node.id}</div>
+      ${fields.map(f=>`
+        <div class="field">
+          <label>${f.label}</label>
+          ${f.type==='select'
+            ? `<select data-key="${f.key}">${f.options.map(o=>`<option ${node.cfg[f.key]===o?'selected':''}>${o}</option>`).join('')}</select>`
+            : `<input data-key="${f.key}" type="${f.type}" value="${node.cfg[f.key]}"/>`
+          }
+        </div>
+      `).join('')}
+    `;
+    configPanel.querySelectorAll('[data-key]').forEach(input=>{
+      input.addEventListener('input', ()=>{
+        node.cfg[input.dataset.key] = input.value;
+        renderNode(node);
+      });
+    });
+  }
+
+  // ---- Dragging nodes ----
+  function onNodeMouseDown(e, node){
+    if(e.target.classList.contains('handle') || e.target.classList.contains('del-node')) return;
+    const rect = canvasWrap.getBoundingClientRect();
+    dragNode = { id: node.id, offsetX: e.clientX - rect.left - node.x, offsetY: e.clientY - rect.top - node.y };
+    e.preventDefault();
+  }
+  window.addEventListener('mousemove', (e)=>{
+    const rect = canvasWrap.getBoundingClientRect();
+    if(dragNode){
+      const node = nodes.find(n=>n.id===dragNode.id);
+      node.x = Math.max(0, e.clientX - rect.left - dragNode.offsetX);
+      node.y = Math.max(0, e.clientY - rect.top - dragNode.offsetY);
+      renderNode(node);
+      renderEdges();
+    }
+    if(pendingConnection){
+      pendingConnection.x = e.clientX - rect.left;
+      pendingConnection.y = e.clientY - rect.top;
+      renderEdges();
+    }
+  });
+  window.addEventListener('mouseup', ()=>{
+    dragNode = null;
+    if(pendingConnection){ pendingConnection = null; renderEdges(); }
+  });
+
+  // ---- Connections ----
+  function startConnection(fromId, e){
+    const rect = canvasWrap.getBoundingClientRect();
+    pendingConnection = { fromId, x: e.clientX-rect.left, y: e.clientY-rect.top };
+  }
+  function finishConnection(toId){
+    if(!pendingConnection) return;
+    const fromId = pendingConnection.fromId;
+    if(fromId !== toId && !edges.find(ed=>ed.from===fromId && ed.to===toId)){
+      edges.push({id: uid('edge'), from: fromId, to: toId});
+    }
+    pendingConnection = null;
+    renderEdges();
+  }
+
+  function nodeAnchor(node, side){
+    return { x: side==='out' ? node.x+190 : node.x, y: node.y+34 };
+  }
+  function pathBetween(p1, p2){
+    const dx = Math.max(40, Math.abs(p2.x-p1.x)/2);
+    return `M ${p1.x} ${p1.y} C ${p1.x+dx} ${p1.y}, ${p2.x-dx} ${p2.y}, ${p2.x} ${p2.y}`;
+  }
+
+  function renderEdges(){
+    let svgContent = `<defs>
+      <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+        <path d="M0,0 L6,3 L0,6 Z" fill="#3a4250"/>
+      </marker>
+    </defs>`;
+    edges.forEach(ed=>{
+      const fromNode = nodes.find(n=>n.id===ed.from);
+      const toNode = nodes.find(n=>n.id===ed.to);
+      if(!fromNode || !toNode) return;
+      const p1 = nodeAnchor(fromNode,'out');
+      const p2 = nodeAnchor(toNode,'in');
+      const active = ed._active ? ' edge-active' : '';
+      svgContent += `<path d="${pathBetween(p1,p2)}" fill="none" stroke="${ed._active?'#3FD5C8':'#3a4250'}" stroke-width="${ed._active?2.5:1.6}" marker-end="url(#arrow)" style="pointer-events:auto;cursor:pointer;" data-edge="${ed.id}"/>`;
+    });
+    if(pendingConnection){
+      const fromNode = nodes.find(n=>n.id===pendingConnection.fromId);
+      if(fromNode){
+        const p1 = nodeAnchor(fromNode,'out');
+        svgContent += `<path d="${pathBetween(p1,pendingConnection)}" fill="none" stroke="#F0A93A" stroke-width="1.6" stroke-dasharray="4 4"/>`;
+      }
+    }
+    edgesSvg.innerHTML = svgContent;
+    edgesSvg.querySelectorAll('[data-edge]').forEach(p=>{
+      p.addEventListener('click', (e)=>{
+        e.stopPropagation();
+        edges = edges.filter(ed=>ed.id!==p.dataset.edge);
+        renderEdges();
+      });
+    });
+  }
+
+  // ---- Palette drag-drop ----
+  document.querySelectorAll('.palette-item').forEach(item=>{
+    item.addEventListener('dragstart', (e)=>{
+      e.dataTransfer.setData('type', item.dataset.type);
+      e.dataTransfer.setData('name', item.dataset.name);
+    });
+  });
+  canvasWrap.addEventListener('dragover', (e)=> e.preventDefault());
+  canvasWrap.addEventListener('drop', (e)=>{
+    e.preventDefault();
+    const type = e.dataTransfer.getData('type');
+    const name = e.dataTransfer.getData('name');
+    if(!type) return;
+    const rect = canvasWrap.getBoundingClientRect();
+    const x = e.clientX - rect.left - 95;
+    const y = e.clientY - rect.top - 30;
+    const node = addNode(type, name, Math.max(4,x), Math.max(4,y));
+    selectNode(node.id);
+  });
+
+  // ---- Run pipeline ----
+  function topoOrder(){
+    const inDeg = {}; nodes.forEach(n=>inDeg[n.id]=0);
+    edges.forEach(e=>inDeg[e.to]++);
+    let queue = nodes.filter(n=>inDeg[n.id]===0).map(n=>n.id);
+    const order = [];
+    const inDegCopy = {...inDeg};
+    while(queue.length){
+      const id = queue.shift();
+      order.push(id);
+      edges.filter(e=>e.from===id).forEach(e=>{
+        inDegCopy[e.to]--;
+        if(inDegCopy[e.to]===0) queue.push(e.to);
+      });
+    }
+    return order;
+  }
+
+  function log(msg, cls){
+    const line = document.createElement('div');
+    line.className = 'log-line ' + (cls||'');
+    const time = new Date().toLocaleTimeString([], {hour12:false});
+    line.innerHTML = `<span class="t">${time}</span><span class="msg">${msg}</span>`;
+    logBody.appendChild(line);
+    logBody.scrollTop = logBody.scrollHeight;
+  }
+
+  function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+  async function runPipeline(){
+    if(nodes.length===0){ return; }
+    const order = topoOrder();
+    if(order.length !== nodes.length){
+      logDrawer.classList.add('open');
+      logBody.innerHTML='';
+      log('Run aborted — the graph has a cycle or a disconnected step.', 'warn');
+      return;
+    }
+    document.getElementById('btn-run').disabled = true;
+    logDrawer.classList.add('open');
+    logBody.innerHTML = '';
+    log(`Starting run — ${order.length} step(s) in order: ${order.map(id=>nodes.find(n=>n.id===id).name).join(' → ')}`);
+    let rowState = {};
+    for(const id of order){
+      const node = nodes.find(n=>n.id===id);
+      node.status = 'running'; renderNode(node);
+      edges.filter(e=>e.to===id).forEach(e=>{e._active=true; renderEdges();});
+      await sleep(650);
+
+      let incoming = edges.filter(e=>e.to===id).map(e=>rowState[e.from]).filter(v=>v!=null);
+      let rows;
+      if(node.type==='extract'){
+        rows = Math.floor(500 + Math.random()*4500);
+        log(`Extract "${node.name}" pulled <b>${rows.toLocaleString()}</b> rows from ${node.cfg.source}.`);
+      } else if(node.type==='transform'){
+        const base = incoming.length ? Math.max(...incoming) : 1000;
+        const kept = node.name==='Aggregate' ? Math.floor(base*0.08) :
+                     node.name==='Join' ? Math.floor(base*0.95) :
+                     Math.floor(base*(0.6+Math.random()*0.3));
+        rows = kept;
+        log(`Transform "${node.name}" applied <span class="cfg" style="font-family:inherit">${node.cfg.expression||node.cfg.mode}</span> → <b>${rows.toLocaleString()}</b> rows remain.`);
+      } else {
+        rows = incoming.length ? Math.max(...incoming) : 0;
+        log(`Load "${node.name}" wrote <b>${rows.toLocaleString()}</b> rows to ${node.cfg.target} (${node.cfg.writeMode}).`, 'ok');
+      }
+      rowState[id] = rows;
+      node.rows = rows;
+      node.status = 'done'; renderNode(node);
+    }
+    edges.forEach(e=>e._active=false); renderEdges();
+    log('Run complete.', 'ok');
+    document.getElementById('btn-run').disabled = false;
+  }
+
+  document.getElementById('btn-run').addEventListener('click', runPipeline);
+  document.getElementById('btn-log-close').addEventListener('click', ()=>logDrawer.classList.remove('open'));
+  document.getElementById('btn-clear').addEventListener('click', ()=>{
+    nodes=[]; edges=[]; selectedNodeId=null;
+    canvas.querySelectorAll('.node').forEach(n=>n.remove());
+    renderEdges(); renderConfig();
+  });
+  document.getElementById('btn-export').addEventListener('click', ()=>{
+    const data = { nodes: nodes.map(({id,type,name,x,y,cfg})=>({id,type,name,x,y,cfg})), edges: edges.map(({id,from,to})=>({id,from,to})) };
+    const blob = new Blob([JSON.stringify(data,null,2)], {type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'pipeline.json';
+    a.click();
+  });
+
+  // seed a starter pipeline
+  const n1 = addNode('extract','CSV File', 40, 60);
+  const n2 = addNode('transform','Filter Rows', 320, 60);
+  const n3 = addNode('transform','Aggregate', 600, 60);
+  const n4 = addNode('load','Database', 880, 60);
+  edges.push({id:uid('edge'), from:n1.id, to:n2.id});
+  edges.push({id:uid('edge'), from:n2.id, to:n3.id});
+  edges.push({id:uid('edge'), from:n3.id, to:n4.id});
+  renderEdges();
+})();
+</script>
+</body>
+</html>
